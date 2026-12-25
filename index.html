@@ -1,1 +1,84 @@
 
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ob-havo</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  body{margin:0;padding:20px;font-family:system-ui,sans-serif;
+    background:var(--tg-theme-bg-color,#eef5fb);color:var(--tg-theme-text-color,#10283d)}
+  select,button{width:100%;padding:12px;margin-bottom:8px;font-size:16px;border-radius:10px;border:1px solid #7aa7c7}
+  button{background:var(--tg-theme-button-color,#1769aa);color:var(--tg-theme-button-text-color,#fff);border:0}
+  #harorat{font-size:88px;font-weight:200;margin:12px 0 0}
+  table{width:100%;border-collapse:collapse;margin-top:20px}
+  td{padding:11px 0;border-bottom:1px solid #8884}
+  td:last-child{text-align:right;white-space:nowrap}
+</style>
+</head>
+<body>
+<select id="shahar" aria-label="Shahar"></select>
+<button id="joy">Turgan joyim bo'yicha</button>
+<div id="harorat"></div>
+<div id="holat" aria-live="polite">Yuklanmoqda...</div>
+<table id="hafta"></table>
+<script>
+window.Telegram?.WebApp.expand();
+const $ = id => document.getElementById(id);
+const shaharlar = {
+  "Toshkent":[41.31,69.28], "Samarqand":[39.65,66.96], "Buxoro":[39.77,64.42],
+  "Andijon":[40.78,72.34], "Namangan":[41.00,71.67], "Farg'ona":[40.39,71.78],
+  "Qarshi":[38.86,65.79], "Termiz":[37.22,67.28], "Navoiy":[40.10,65.37],
+  "Jizzax":[40.12,67.84], "Guliston":[40.49,68.78], "Urganch":[41.55,60.63],
+  "Nukus":[42.46,59.60]
+};
+for (const s in shaharlar) $("shahar").add(new Option(s));
+
+function turi(k){
+  if (k === 0) return "☀️ Ochiq";
+  if (k <= 3) return "⛅ Bulutli";
+  if (k <= 48) return "🌫 Tuman";
+  if (k <= 67 || (k >= 80 && k <= 82)) return "🌧 Yomg'ir";
+  if (k <= 86) return "❄️ Qor";
+  return "⛈ Momaqaldiroq";
+}
+
+let oxirgi = 0;
+async function yukla(lat, lon){
+  const n = ++oxirgi;
+  $("holat").textContent = "Yuklanmoqda...";
+  $("harorat").textContent = "";
+  $("hafta").innerHTML = "";
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}`
+      + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code"
+      + "&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto");
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    if (n !== oxirgi) return;
+    const h = d.current;
+    $("harorat").textContent = Math.round(h.temperature_2m) + "°";
+    $("holat").textContent = `${turi(h.weather_code)}. His qilinishi ${Math.round(h.apparent_temperature)}°, `
+      + `namlik ${h.relative_humidity_2m}%, shamol ${h.wind_speed_10m} km/soat.`;
+    const kunlar = ["Yakshanba","Dushanba","Seshanba","Chorshanba","Payshanba","Juma","Shanba"];
+    d.daily.time.forEach((t, i) => {
+      const q = $("hafta").insertRow();
+      q.insertCell().textContent = kunlar[new Date(t).getUTCDay()];
+      q.insertCell().textContent = turi(d.daily.weather_code[i]);
+      q.insertCell().textContent = `${Math.round(d.daily.temperature_2m_max[i])}° / ${Math.round(d.daily.temperature_2m_min[i])}°`;
+    });
+  } catch (e) {
+    if (n === oxirgi) $("holat").textContent = "Ma'lumot kelmadi. Shaharni qayta tanlang.";
+  }
+}
+const tanlandi = () => yukla(...shaharlar[$("shahar").value]);
+$("shahar").onchange = tanlandi;
+$("joy").onclick = () => navigator.geolocation.getCurrentPosition(
+  p => yukla(p.coords.latitude, p.coords.longitude),
+  () => $("holat").textContent = "Joylashuvga ruxsat berilmadi. Shaharni ro'yxatdan tanlang."
+);
+tanlandi();
+</script>
+</body>
+</html>
